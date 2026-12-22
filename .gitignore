@@ -1,0 +1,12 @@
+*.mp4
+*.mov
+*.MOV
+*.avi
+*.mkv
+__pycache__/
+.pytest_cache/
+.superpowers/
+*.egg-info/
+
+# private working notes
+CLAUDE.md

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chessee"
+version = "0.1.0"
+description = "Turn a video of a real chess board into a list of moves"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = ["chess", "numpy", "opencv-python"]
+
+[project.optional-dependencies]
+sim = ["bpy==4.5.*"]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["chessee"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "sim"]
