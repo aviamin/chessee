@@ -6,7 +6,7 @@
 
 Electronic boards record a game with sensors under every square. Chessee aims to do the same with a phone on a stand and the set you already own.
 
-> **Status: early prototype.** The move reader works on simulated video (results below). It has not been tested on real footage yet, and the web page only plays the simulated videos so far.
+> **Status: early prototype.** The move reader works on simulated video (results below). It has not been tested on real footage yet, and the web page is not online yet.
 
 ## How it works
 
@@ -67,7 +67,7 @@ When the reader asks, the scorer answers with the moves really played, as a pers
 
 ### In the browser
 
-Requires Node.js. The page plays a simulated video and reads the moves live, on your device.
+Requires Node.js. The page reads moves live, on your device, from an example video, your own video or your camera. Mark the four corners of the board, then start from the normal starting position.
 
 ```sh
 git clone https://github.com/aviamin/chessee.git
@@ -115,7 +115,8 @@ The GPU setup has only been tried on Windows with an AMD graphics chip.
 - [x] Read a full simulated game from every angle
 - [ ] Read real games filmed on a phone
 - [x] Live board and a move list to paste into an analysis board
-- [ ] Use a phone's live camera in the web page
+- [x] Read from a camera or your own video in the web page (tested with simulated video only)
+- [ ] Try it on a phone
 - [ ] Find the board corners automatically
 
 Chessee is meant for recording, reviewing and practice, not for getting help during a game.

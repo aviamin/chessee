@@ -18,6 +18,8 @@ const TOUCHED = 0.2;      // share of a piece's outline that must change on ever
 const PATIENCE = 0.6;     // seconds of puzzling pictures, over one or more pauses, before asking
 const MARGIN = 0.1;       // lead over the runner-up needed to accept a move
 
+const SHARPNESS = 20;     // turns fit scores into chances; a cautious guess, since the best fit was always right in tests
+
 const squareXY = (s) => [s.charCodeAt(0) - 97 - 3.5, s.charCodeAt(1) - 49 - 3.5];
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -55,6 +57,15 @@ function blend(x, a, y, b) {
   return out;
 }
 
+/** Give every option its chance of being the right one, from how well each fits. */
+function addChances(options) {
+  const top = options[0]?.score ?? 0;
+  let total = 0;
+  for (const o of options) total += o.chance = Math.exp(SHARPNESS * (o.score - top));
+  for (const o of options) o.chance /= total;
+  return options;
+}
+
 export class Reader {
   /**
    * @param cv OpenCV.js   @param Chess the chess.js class
@@ -71,6 +82,9 @@ export class Reader {
     this.patience = Math.round(PATIENCE * fps);
     this.last = this.known = this.steady = this.shift = null;
     this.quiet = this.puzzled = 0;
+    this.asking = false; // while a person decides, still pictures wait in `later`
+    this.later = [];
+    this.calm = false;   // in a live game, be slower to ask when nothing fits
     this.shapes = new Map();
     this.lightVotes = new Float64Array(LIGHTS.length);
     this.light = 0;
@@ -390,7 +404,7 @@ export class Reader {
   /** Two moves fit equally: ask soon. Nothing fits: wait longer, a hand may be in the way. */
   puzzle(info) {
     const fit = info.best[0]?.score ?? 0;
-    this.puzzled += fit >= 0.5 ? 2 : fit > 0 ? 1 : 0.5;
+    this.puzzled += fit >= 0.5 ? 2 : this.calm && fit < 0.3 ? 0.3 : fit > 0 ? 1 : 0.5;
     return { state: this.puzzled > this.patience ? UNSURE : MOVING, moves: [], ...info };
   }
 
@@ -416,9 +430,46 @@ export class Reader {
     this.lastCoarse = coarse;
     this.quiet = (16 * count) / this.squareArea > 0.2 ? 0 : this.quiet + 1;
     if (!this.quiet) return { state: MOVING, moves: [] };
-    const glimpse = this.quiet < this.wait; // still so far, but only just
+    const still = blend(picture, 0.5, before, 0.5);
+    if (this.asking) {
+      if (this.quiet === this.wait && this.later.length < 80) this.later.push(Uint8Array.from(still));
+      return { state: UNSURE, moves: [] };
+    }
+    return this.judge(still, this.quiet < this.wait);
+  }
 
-    this.steady = this.align(blend(picture, 0.5, before, 0.5));
+  /** Stop and wait for a person's answer; the game may go on meanwhile. */
+  hold() {
+    this.asking = true;
+  }
+
+  /** Take back the last move so a person can correct it. */
+  takeBack() {
+    if (!this.board.undo()) return false;
+    this.steady = this.known; // the picture was right, only the move was not
+    this.later = [];
+    this.hold();
+    return true;
+  }
+
+  /** A person's answer; an empty list means nothing was played yet. Then catch up. */
+  answer(moves) {
+    const played = moves.length ? this.accept(moves) : [];
+    this.asking = false;
+    this.puzzled = 0;
+    let out = { state: played.length ? MOVED : MOVING, moves: played };
+    while (this.later.length) {
+      const next = this.judge(new Float32Array(this.later.shift()), false);
+      played.push(...next.moves);
+      out = { ...next, moves: played };
+      if (next.state === UNSURE) break;
+    }
+    return out;
+  }
+
+  /** Decide what happened in a still picture. A glimpse is one that has only just become still. */
+  judge(still, glimpse) {
+    this.steady = this.align(still);
     const changed = this.changes();
     let sum = 0;
     for (const v of changed) sum += v;
@@ -429,7 +480,7 @@ export class Reader {
       this.puzzled = 0;
       return { state: STILL, moves: [] };
     }
-    const best = this.candidates(changed, total), info = { amount, best: best.slice(0, 3) };
+    const best = addChances(this.candidates(changed, total)), info = { amount, best: best.slice(0, 3) };
     if (!best.length) return this.puzzle(info);
     const top = best[0].score, lead = top - (best[1]?.score ?? 0);
     const touched = this.leastTouched(changed, best[0].moves[0]);
@@ -437,7 +488,7 @@ export class Reader {
       // take only a very clear move from a glimpse
       if (top < 0.6 || lead < 0.25 || touched < TOUCHED) return { state: MOVING, moves: [], ...info };
     } else if (top < 0.6) {
-      const two = this.twoMoves(changed, total, best);
+      const two = addChances(this.twoMoves(changed, total, best));
       if (two.length && two[0].score > top + 0.12) {
         info.best = two.slice(0, 3);
         if (two[0].score < 0.6 || (two[1] && two[0].score - two[1].score < 1.5 * MARGIN)) return this.puzzle(info);

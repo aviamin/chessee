@@ -16,11 +16,24 @@
   </header>
   <main>
     <section class="camera" aria-label="Video">
-      <video id="video" muted playsinline preload="auto"></video>
+      <div id="stage">
+        <video id="video" muted playsinline preload="auto"></video>
+        <svg id="corners" hidden></svg>
+        <canvas id="loupe" width="150" height="150" hidden></canvas>
+      </div>
       <p id="state" role="status" data-kind="loading">Getting ready…</p>
+      <div id="setup" hidden>
+        <p>Use the corners of the 64 squares, not the wooden edge. Set up the pieces for a new game first.</p>
+        <input id="seek" type="range" min="0" step="0.05" aria-label="Move to where the game starts">
+        <div class="row">
+          <button id="begin" disabled>Start reading</button>
+          <button id="clear" class="quiet">Clear corners</button>
+        </div>
+      </div>
       <div id="question" hidden>
         <h2>Which move was it?</h2>
         <div id="options"></div>
+        <p id="about"></p>
         <div class="row">
           <select id="other" aria-label="Choose another move"></select>
           <button id="none" class="quiet">No move yet</button>
@@ -30,7 +43,12 @@
         <button id="play" disabled>Play</button>
         <select id="demo" aria-label="Choose a video"></select>
       </div>
-      <p class="note">These are computer-made videos. The moves are read live from the picture, on your device.</p>
+      <div class="row">
+        <button id="camera" class="quiet">Use my camera</button>
+        <button id="open" class="quiet">Open a video</button>
+        <input id="file" type="file" accept="video/*" hidden>
+      </div>
+      <p class="note">The example videos are computer-made. Video from your camera or files stays on this device.</p>
     </section>
     <section class="game" aria-label="Game">
       <div id="board"></div>
@@ -42,7 +60,10 @@
           </table>
           <p id="empty">Moves will appear here.</p>
         </div>
-        <button id="copy" class="quiet" disabled>Copy moves</button>
+        <div class="foot">
+          <button id="fix" class="quiet" disabled>Fix last move</button>
+          <button id="copy" class="quiet" disabled>Copy moves</button>
+        </div>
       </div>
     </section>
   </main>
