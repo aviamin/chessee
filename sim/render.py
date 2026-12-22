@@ -27,6 +27,17 @@ VIEWS = {
     "green_corner": ("green", 47, 40, 18.5, "lamp"),
     "green_low":  ("green", 32, 80, 18, "window"),
 }
+# The same, then a game and the ways it goes wrong. "bump": someone knocks the phone.
+# "phone": encode.py makes the brightness jump and the focus hunt around each hand.
+MESSY = {
+    "messy1": ("close", 45, 20, 17.5, "lamp", "gambit", ("slide", "offset")),
+    "messy2": ("green", 36, -50, 18, "window", "promote", ("fast", "phone")),
+    "messy3": ("wood", 55, 180, 17.5, "lamp", "trades", ("rest", "nudge")),
+    "messy4": ("green", 40, 100, 18, "lamp", "trades", ("bump", "phone", "slide")),
+    "test1": ("close", 34, 160, 18, "window", "promote_black", ("slide", "offset", "fast", "nudge", "rest", "bump", "phone")),
+    "test2": ("green", 42, -35, 18, "lamp", "najdorf", ("slide", "offset", "fast", "nudge", "rest", "bump", "phone")),
+}
+VIEWS.update({name: v[:5] for name, v in MESSY.items()})
 SEEDS = {name: i + 1 for i, name in enumerate(VIEWS)}
 
 PROFILES = {  # (radius, height) from the bottom up, before the topper
@@ -184,13 +195,16 @@ def build(view, engine="CYCLES", samples=12, width=960):
     style, elev, turn, dist, light = VIEWS[view]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    if style == "wood":
+    if style in ("wood", "close"):
         light_sq = material("maple", (.62, .4, .2), .35, 1, (.46, .27, .12), coat=.12)
         dark_sq = material("walnut", (.2, .085, .035), .35, 1, (.1, .04, .018), coat=.12)
         frame = material("frame", (.17, .07, .03), .3, 1, (.08, .03, .013), .4, coat=.3)
         white = material("boxwood", (.72, .48, .23), .3, .8, (.6, .37, .16), 1.2, coat=.3)
         black = material("rosewood", (.11, .04, .02), .28, .8, (.045, .017, .01), 1.2, coat=.3)
         table = material("desk", (.5, .5, .48), .55)
+        if style == "close":     # pieces cut from nearly the same wood as the squares
+            white = material("maple2", (.66, .44, .23), .35, .8, (.52, .32, .15), 1.2, coat=.15)
+            black = material("walnut2", (.17, .07, .03), .35, .8, (.08, .033, .015), 1.2, coat=.15)
     else:
         light_sq = material("cream", (.76, .72, .55), .5)
         dark_sq = material("green", (.045, .2, .085), .5)
@@ -198,9 +212,9 @@ def build(view, engine="CYCLES", samples=12, width=960):
         white = material("ivory", (.8, .74, .58), .25)
         black = material("black", (.014, .014, .016), .22)
         table = material("table", (.27, .13, .06), .4, 1, (.15, .065, .028), .15, coat=.2)
-    box("table", (44, 30, 1), (0, 0, -.5 - (.45 if style == "wood" else .06)), table)
+    box("table", (44, 30, 1), (0, 0, -.5 - (.06 if style == "green" else .45)), table)
     floor = box("floor", (200, 200, 1), (0, 0, -14), material("floor", (.2, .18, .16), .8))
-    if style == "wood":
+    if style != "green":
         box("frame", (9.4, 9.4, .44), (0, 0, -.225), frame, .06)
     else:
         box("mat", (9.0, 9.0, .05), (0, 0, -.03), frame, .01)
@@ -218,7 +232,7 @@ def build(view, engine="CYCLES", samples=12, width=960):
             bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=.5)
             add("sq", mesh_of(bm, "sq", False), light_sq if (f + r) % 2 else dark_sq, (f - 3.5, r - 3.5, 0))
 
-    game = Game(SEEDS[view])
+    game = Game(SEEDS[view], *MESSY.get(view, (None,) * 5 + ("main", ()))[5:])
     shapes = {(k, c): piece_mesh(k) for k in PROFILES for c in (True, False)}
     pieces = []
     for kind, color, spin in zip(game.kind, game.color, game.spin):
@@ -289,7 +303,7 @@ def pose(t, view, game, pieces, hands, lights, cam, base):
     for i, o in enumerate(pieces):
         x, y, z = game.position(i, t)
         # beside the board, captured pieces stand on the table, which is lower
-        drop = .45 if VIEWS[view][0] == "wood" else .06
+        drop = .06 if VIEWS[view][0] == "green" else .45
         o.location = x, y, z - drop * min(1, max(0, abs(x) - 4.2))
     for color, o in hands.items():
         tip = game.hand(color, t)
@@ -304,6 +318,10 @@ def pose(t, view, game, pieces, hands, lights, cam, base):
     lights[0].energy = base["energy"] * (1 + .12 * math.sin(t / 9 + SEEDS[view]))
     rng = random.Random(int(t * FPS) * 7 + SEEDS[view])
     cam.location = base["cam"] + Vector([rng.gauss(0, .004) for _ in range(3)])
+    cam.rotation_euler = base["turn"]
+    if base["bump"] and t > base["bump"]:      # knocked about a tenth of a square, and left there
+        cam.location += Vector((.12, -.08, .05))
+        cam.rotation_euler = [v + d for v, d in zip(base["turn"], (.004, -.003, .008))]
 
 
 def main():
@@ -318,7 +336,10 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     scene, game, pieces, hands, lights, cam = build(args.view, args.engine, args.samples, args.width)
-    base = dict(energy=lights[0].energy, cam=cam.location.copy())
+    base = dict(energy=lights[0].energy, cam=cam.location.copy(), turn=tuple(cam.rotation_euler), bump=None)
+    quirks = MESSY[args.view][6] if args.view in MESSY else ()
+    if "bump" in quirks:
+        base["bump"] = game.moves[len(game.moves) // 2]["start"] + .5
     bpy.context.view_layer.update()
     w, h = scene.render.resolution_x, scene.render.resolution_y
     corners = {}
@@ -326,7 +347,7 @@ def main():
         v = world_to_camera_view(scene, cam, Vector((*p, 0)))
         corners[name] = [v.x * w, (1 - v.y) * h]
     with open(os.path.join(args.out, "truth.json"), "w") as f:
-        json.dump(dict(view=args.view, fps=FPS, frames=game.frames, corners=corners, moves=game.moves), f, indent=1)
+        json.dump(dict(view=args.view, fps=FPS, frames=game.frames, corners=corners, moves=game.moves, quirks=quirks), f, indent=1)
     if args.times:
         frames = [int(float(t) * FPS) for t in args.times.split(",")]
     else:

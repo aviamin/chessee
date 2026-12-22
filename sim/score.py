@@ -46,11 +46,17 @@ def score(folder, name, verbose=False):
             if verbose:
                 print("   ASK", round(t, 1), info)
         asked = state == UNSURE
-        # a person answers the question with the move that was really played
+        # a person answers the question with every move really played so far
         n = len(got) + len(answered)
-        if asked and n < len(truth["moves"]) and t > truth["moves"][n]["end"]:
-            answered.append(n)
-            reader.accept(chess.Move.from_uci(truth["moves"][n]["uci"]))
+        if asked:
+            due = [k for k in range(n, len(truth["moves"])) if t > truth["moves"][k]["end"] - .3]
+            if due:
+                answered += due
+                reader.accept(*(chess.Move.from_uci(truth["moves"][k]["uci"]) for k in due))
+        # one wrong move spoils the rest of the game, so stop there
+        real = [m["uci"] for k, m in enumerate(truth["moves"]) if k not in answered]
+        if [g for g, _ in got] != real[:len(got)]:
+            break
         i += 1
     want = [m["uci"] for n, m in enumerate(truth["moves"]) if n not in answered]
     right = 0
@@ -59,7 +65,7 @@ def score(folder, name, verbose=False):
             break
         right += 1
     wrong = "" if right == len(got) else f" FIRST WRONG: read {got[right][0]} for {want[right] if right < len(want) else '-'}"
-    print(f"{name:13s} {right}/{len(truth['moves'])} read right by itself, {len(got) - right} wrong, asked {asks}x, "
+    print(f"{name:13s} {right}/{len(truth['moves'])} read right by itself, {len(got) - right} wrong, asked {asks}x (answered {len(answered)} moves), "
           f"hand seen {hand_ok}/{hand_n}, still seen {rest_ok}/{rest_n}{wrong}", flush=True)
 
 

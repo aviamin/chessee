@@ -44,7 +44,9 @@ class Camera:
 
 class Reader:
     SCALE = .5          # work at half size
-    CHANGE = 14         # colour difference that counts as a change
+    CHANGE = 5, 14      # colour difference where a change starts to count, and counts fully
+    TOUCHED = .2        # share of a piece's outline that must change on every square of a move
+    PATIENCE = .6       # seconds of puzzling pictures, over one or more pauses, before asking
     MARGIN = .10        # lead over the runner-up needed to accept a move
 
     def __init__(self, corners, size, fps):
@@ -53,8 +55,9 @@ class Reader:
         self.cam = Camera(np.float32(corners) * s, self.size)
         self.board = chess.Board()
         self.wait = max(2, round(.4 * fps))
-        self.last = self.known = None
-        self.quiet = 0
+        self.last = self.known = self.steady = self.shift = None
+        self.quiet = self.puzzled = 0
+        self.patience = round(self.PATIENCE * fps)
         self.shapes = {}
         self.light_votes = np.zeros(len(LIGHTS))
         self.moves, self.light_fit = [], None
@@ -100,13 +103,36 @@ class Reader:
                 [(x + u * dx + r * np.cos(q), y + u * dy + r * np.sin(q), 0) for u, r in ((0, RADIUS), (1, .15)) for q in a]])
         return self.shapes[square, kind, light]
 
-    def difference(self, a, b):
-        """How much each pixel changed, ignoring slow changes in brightness."""
+    def difference(self, a, b, zone=None):
+        """How much each pixel changed, ignoring overall brightness and tint."""
+        z = self.zone if zone is None else zone
+        b = b * np.median((a[z] + 1) / (b[z] + 1), axis=0)
+        a, b = (cv2.cvtColor(np.clip(v / 255, 0, 1).astype(np.float32), cv2.COLOR_BGR2LAB) for v in (a, b))
         d = a - b
-        z = self.zone
-        d = d - np.median(d[z], axis=0)
-        d[..., 0] *= .6             # shadows change brightness more than colour
+        d[..., 0] *= 1.5            # shadows change brightness more than colour
         return np.sqrt((d ** 2).sum(-1))
+
+    def align(self, picture):
+        """Undo camera movement, so squares stay where the clicked corners put them."""
+        old, new = (cv2.cvtColor(np.clip(v, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY) for v in (self.known, picture))
+        spots = cv2.goodFeaturesToTrack(old, 400, .01, 6, mask=self.zone.astype(np.uint8))
+        if spots is None:
+            return picture
+        # start from the last known shift, so a knocked camera stays corrected
+        start = spots if self.shift is None else cv2.perspectiveTransform(spots, self.shift)
+        moved, found, _ = cv2.calcOpticalFlowPyrLK(old, new, spots, start.copy(), winSize=(21, 21), maxLevel=3,
+                                                   flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
+        ok = found.ravel() == 1
+        if ok.sum() < 30:
+            return picture
+        H, inliers = cv2.findHomography(spots[ok], moved[ok], cv2.RANSAC, 1.0)
+        if H is None or inliers.sum() < max(25, .4 * ok.sum()):
+            H = self.shift
+        if H is None:
+            return picture
+        self.shift = H
+        return cv2.warpPerspective(picture, H, self.size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                                   borderMode=cv2.BORDER_REPLICATE)
 
     def pieces(self, move):
         """The (square, kind) pairs that appear or disappear with this move."""
@@ -135,11 +161,19 @@ class Reader:
         hit, dark = flat[solid].sum(), flat[shade].sum()
         return float(CHANGED * (hit + dark) + SAME * (len(solid) - hit) + SHADOW_SAME * (len(shade) - dark)) / total
 
+    def least_touched(self, changed, move):
+        """The smallest share changed among the squares this move involves.
+
+        Near zero means the move is only half done, for example when a captured
+        piece has been lifted off but its capturer has not moved yet.
+        """
+        flat = changed.ravel()
+        return min(float(flat[self.shape(*p)].mean()) for p in self.pieces(move))
+
     def two_moves(self, changed, first):
         """Like candidates, for two moves played before the board was seen still."""
-        flat, total = changed.ravel(), max(1, (changed & self.zone).sum())
-        light = int(np.argmax(self.light_votes))
-        out = []
+        flat, total = changed.ravel(), max(1, (changed * self.zone).sum())
+        light, out = self.light, []
         for _, one in first[:6]:
             pairs = self.pieces(one)
             self.board.push(one)
@@ -152,7 +186,7 @@ class Reader:
     def candidates(self, changed):
         """Legal moves, best first, as (score, move); 1.0 would be a perfect match."""
         flat = changed.ravel()
-        total = max(1, (changed & self.zone).sum())
+        total = max(1, (changed * self.zone).sum())
         moves = [m for m in self.board.legal_moves if m.promotion in (None, chess.QUEEN)]
         if not moves:
             return []
@@ -165,50 +199,71 @@ class Reader:
                 scores[light, i] = self.fit(flat, total, pairs[i], light)
         self.light_fit = scores
         self.moves = moves
-        light = int(np.argmax(self.light_votes + scores.max(1)))
+        self.light = light = int(np.argmax(self.light_votes + scores.max(1)))
         return sorted(((float(v), m) for v, m in zip(scores[light], moves)), key=lambda c: -c[0])
 
-    def accept(self, move):
-        """Play a move: the reader's own, or a person's answer to 'not sure'."""
-        if move in self.moves:
-            self.light_votes += np.clip(self.light_fit[:, self.moves.index(move)], 0, 1)
-        self.board.push(move)
-        self.known = self.last
+    def accept(self, *moves):
+        """Play the moves seen so far: the reader's own, or a person's answer to 'not sure'."""
+        if len(moves) == 1 and moves[0] in self.moves:      # two at once are too mixed to learn the light from
+            self.light_votes += np.clip(self.light_fit[:, self.moves.index(moves[0])], 0, 1)
+        for move in moves:
+            self.board.push(move)
+        self.known, self.puzzled = self.steady, 0
+
+    def puzzle(self, info):
+        """Two moves fit equally: ask soon. Nothing fits: wait longer, a hand may be in the way."""
+        fit = info["best"][0][0] if info["best"] else 0
+        self.puzzled += 2 if fit >= .5 else 1 if fit > 0 else .5
+        return (UNSURE if self.puzzled > self.patience else MOVING), [], info
 
     def feed(self, frame):
         """One video frame in; (state, moves just read, details) out."""
         small = cv2.resize(frame, self.size, interpolation=cv2.INTER_AREA)
-        lab = cv2.cvtColor(cv2.GaussianBlur(small, (0, 0), 1.5), cv2.COLOR_BGR2LAB).astype(np.float32)
+        picture = cv2.GaussianBlur(small, (0, 0), 1.5).astype(np.float32)
         if self.last is None:
-            self.last = self.known = lab
+            self.last = self.known = self.steady = picture
             return STILL, [], {}
-        motion = ((self.difference(lab, self.last) > 9) & self.zone).sum() / self.square_area
-        self.last = lab
-        self.quiet = 0 if motion > .06 else self.quiet + 1
-        if self.quiet < self.wait:
+        # a coarse picture shows hands moving but not the camera refocusing
+        a, b, zone = (cv2.resize(v, None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA)
+                      for v in (self.last, picture, self.zone.astype(np.float32)))
+        motion = 16 * ((self.difference(a, b, zone > .5) > 10) & (zone > .5)).sum() / self.square_area
+        before, self.last = self.last, picture
+        self.quiet = 0 if motion > .2 else self.quiet + 1
+        glimpse = self.quiet < self.wait        # still so far, but only just
+        if not self.quiet:
             return MOVING, [], dict(motion=motion)
-        changed = self.difference(lab, self.known) > self.CHANGE
-        changed = cv2.morphologyEx(changed.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
-        amount = (changed & self.zone).sum() / self.square_area
+        self.steady = self.align((picture + before) / 2)
+        low, high = self.CHANGE
+        changed = np.clip((self.difference(self.known, self.steady) - low) / (high - low), 0, 1).astype(np.float32)
+        changed = cv2.morphologyEx(changed, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) * self.zone
+        amount = changed.sum() / self.square_area
         if amount < .12:
-            self.known = .8 * self.known + .2 * lab      # follow slow light changes
+            if glimpse:
+                return MOVING, [], dict(amount=amount)
+            self.known = .8 * self.known + .2 * self.steady      # follow slow light changes
+            self.puzzled = 0
             return STILL, [], dict(amount=amount)
         best = self.candidates(changed)
         if not best:
-            return UNSURE, [], dict(amount=amount, best=[])
+            return self.puzzle(dict(amount=amount, best=[]))
         lead = best[0][0] - (best[1][0] if len(best) > 1 else 0)
         info = dict(amount=amount, best=[(round(s, 2), self.board.san(m)) for s, m in best[:3]])
-        if best[0][0] < .6 and self.light_votes.max() > 1.5:
+        info["touched"] = touched = round(self.least_touched(changed, best[0][1]), 2)
+        if glimpse:         # take only a very clear move from a glimpse
+            if best[0][0] < .6 or lead < .25 or touched < self.TOUCHED:
+                return MOVING, [], info
+        elif best[0][0] < .6:
             two = self.two_moves(changed, best)
             if two and two[0][0] > best[0][0] + .12:
                 info["best"] = [(round(v, 2), a.uci() + " " + b.uci()) for v, a, b in two[:3]]
-                if two[0][0] < .5 or (len(two) > 1 and two[0][0] - two[1][0] < self.MARGIN):
-                    return UNSURE, [], info
-                self.moves = []         # too mixed to learn the light from
-                for move in two[0][1:]:
-                    self.accept(move)
+                if two[0][0] < .6 or (len(two) > 1 and two[0][0] - two[1][0] < 1.5 * self.MARGIN):
+                    return self.puzzle(info)
+                self.accept(*two[0][1:])
                 return MOVED, list(two[0][1:]), info
-        if best[0][0] < .3 or lead < self.MARGIN:
-            return UNSURE, [], info
+        if best[0][0] < .3 or lead < self.MARGIN or touched < self.TOUCHED:
+            if best[0][0] < -.5 and amount < .3 and self.quiet > self.wait + 2:
+                self.known, self.puzzled = self.steady, 0        # a piece was only nudged
+                return STILL, [], info
+            return self.puzzle(info)
         self.accept(best[0][1])
         return MOVED, [best[0][1]], info
