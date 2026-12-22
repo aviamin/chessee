@@ -23,6 +23,12 @@ def corners(elevation, turn, distance=18, focal=1067):
     return p[:, :2] / p[:, 2:] * focal + np.array(SIZE) / 2
 
 
+def mask_of(reader, move):
+    m = np.zeros(reader.size[::-1], bool)
+    m.ravel()[reader.footprint(reader.pieces(move))[0]] = True
+    return m
+
+
 ANGLES = [(68, 8), (48, 82), (32, -14), (47, 40)]
 
 
@@ -39,8 +45,8 @@ def test_every_move_is_the_best_match_for_its_own_change(angle):
     reader = Reader(corners(*angle), SIZE, 5)
     for san in MOVES:
         move = reader.board.parse_san(san)
-        assert reader.candidates(reader.footprint(move))[0][1] == move, san
-        reader.board.push(move)
+        assert reader.candidates(mask_of(reader, move))[0][1] == move, san
+        reader.accept(move)
 
 
 def test_waits_for_a_still_board_before_naming_the_move():
@@ -48,12 +54,12 @@ def test_waits_for_a_still_board_before_naming_the_move():
     before = np.full((*SIZE[::-1], 3), 120, np.uint8)
     e4 = reader.board.parse_san("e4")
     after = before.copy()
-    mask = cv2.resize(reader.footprint(e4).astype(np.uint8), SIZE, interpolation=cv2.INTER_NEAREST) > 0
+    mask = cv2.resize(mask_of(reader, e4).astype(np.uint8), SIZE, interpolation=cv2.INTER_NEAREST) > 0
     after[mask] = (40, 90, 220)
     assert [reader.feed(before)[0] for _ in range(3)][-1] == STILL
     assert reader.feed(after)[0] == MOVING
     results = [reader.feed(after) for _ in range(3)]
-    assert (MOVED, e4) in [r[:2] for r in results]
+    assert (MOVED, [e4]) in [r[:2] for r in results]
     assert results[-1][0] == STILL
 
 
@@ -64,3 +70,18 @@ def test_scripted_game_ends_with_pieces_on_the_right_squares():
     on_board = {(round(x + 3.5), round(y + 3.5))
                 for x, y, _ in (game.position(i, game.duration) for i in range(32)) if abs(x) < 4.5}
     assert on_board == {(chess.square_file(s), chess.square_rank(s)) for s in board.piece_map()}
+
+
+def test_reads_two_quick_moves_seen_as_one_change():
+    reader = Reader(corners(47, 40), SIZE, 5)
+    for san in MOVES[:6]:
+        move = reader.board.parse_san(san)
+        reader.candidates(mask_of(reader, move))
+        reader.accept(move)
+    one = reader.board.parse_san(MOVES[6])
+    changed = mask_of(reader, one)
+    reader.board.push(one)
+    two = reader.board.parse_san(MOVES[7])
+    changed |= mask_of(reader, two)
+    reader.board.pop()
+    assert reader.two_moves(changed, reader.candidates(changed))[0][1:] == (one, two)

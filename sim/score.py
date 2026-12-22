@@ -22,13 +22,14 @@ def score(folder, name, verbose=False):
     rng = random.Random(name)       # a person's clicks are a few pixels off
     clicks = [[v + rng.uniform(-2.5, 2.5) for v in truth["corners"][c]] for c in ("a1", "h1", "h8", "a8")]
     reader, i = Reader(clicks, size, fps), 0
+    answered = []
     got, asks, asked, hand_ok, hand_n, rest_ok, rest_n = [], 0, False, 0, 0, 0, 0
     while True:
         ok, frame = video.read()
         if not ok:
             break
         t = i / fps
-        state, move, info = reader.feed(frame)
+        state, moves, info = reader.feed(frame)
         busy = any(m["start"] + .3 < t < m["end"] - .3 for m in truth["moves"])
         # at rest: the hand has been gone long enough for the reader to settle
         rest = not any(m["start"] - .05 <= t < m["end"] + .7 for m in truth["moves"])
@@ -36,7 +37,7 @@ def score(folder, name, verbose=False):
         hand_ok += busy and state in (MOVING, UNSURE)
         rest_n += rest
         rest_ok += rest and state == STILL
-        if move:
+        for move in moves:
             got.append((move.uci(), round(t, 1)))
             if verbose:
                 print("  ", round(t, 1), move.uci(), info)
@@ -45,15 +46,20 @@ def score(folder, name, verbose=False):
             if verbose:
                 print("   ASK", round(t, 1), info)
         asked = state == UNSURE
+        # a person answers the question with the move that was really played
+        n = len(got) + len(answered)
+        if asked and n < len(truth["moves"]) and t > truth["moves"][n]["end"]:
+            answered.append(n)
+            reader.accept(chess.Move.from_uci(truth["moves"][n]["uci"]))
         i += 1
-    want = [m["uci"] for m in truth["moves"]]
+    want = [m["uci"] for n, m in enumerate(truth["moves"]) if n not in answered]
     right = 0
     for (g, _), w in zip(got, want):
         if g != w:
             break
         right += 1
     wrong = "" if right == len(got) else f" FIRST WRONG: read {got[right][0]} for {want[right] if right < len(want) else '-'}"
-    print(f"{name:13s} moves right in a row {right}/{len(want)}, read {len(got)}, unsure {asks}x, "
+    print(f"{name:13s} {right}/{len(truth['moves'])} read right by itself, {len(got) - right} wrong, asked {asks}x, "
           f"hand seen {hand_ok}/{hand_n}, still seen {rest_ok}/{rest_n}{wrong}", flush=True)
 
 
