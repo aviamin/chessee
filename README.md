@@ -6,7 +6,7 @@
 
 Electronic boards record a game with sensors under every square. Chessee aims to do the same with a phone on a stand and the set you already own.
 
-> **Status: early prototype.** The move reader works on simulated video (results below). It has not been tested on real footage yet, and there is no app to install.
+> **Status: early prototype.** The move reader works on simulated video (results below). It has not been tested on real footage yet, and the web page only plays the simulated videos so far.
 
 ## How it works
 
@@ -40,9 +40,11 @@ The correct moves are saved with each video, so the reader can be scored automat
 
 ## Results so far
 
-Twelve simulated videos of 20 moves each. The reader read **235 of 240 moves by itself, got none wrong**, and asked about the rest. It was adjusted using six of the videos and then tested unchanged on the other six.
+Twelve simulated videos of 20 moves each. The reader read **237 of 240 moves by itself, got none wrong**, and asked about the rest. The Python and browser versions get the same moves.
 
-| Video | Used for tuning | Read by itself | Wrong | Times asked |
+It was first adjusted using six of the videos and tested unchanged on the other six (235 of 240, none wrong). Two small fixes since then were made after looking at the final tests, so those no longer count as unseen.
+
+| Video | Used for the first tuning | Read by itself | Wrong | Times asked |
 |---|---|---|---|---|
 | Wood, high | yes | 20/20 | 0 | 0 |
 | Wood, side | no | 20/20 | 0 | 0 |
@@ -51,17 +53,32 @@ Twelve simulated videos of 20 moves each. The reader read **235 of 240 moves by 
 | Green, corner | yes | 19/20 | 0 | 1 |
 | Green, low | no | 19/20 | 0 | 1 |
 | Messy 1: pieces close in color to the squares, slid, off-center | yes | 20/20 | 0 | 0 |
-| Messy 2: fast play, en passant, promotion, exposure and focus jumps | yes | 18/20 | 0 | 1 |
+| Messy 2: fast play, en passant, promotion, exposure and focus jumps | yes | 20/20 | 0 | 0 |
 | Messy 3: from Black's side, resting hands, nudged pieces | yes | 20/20 | 0 | 0 |
 | Messy 4: camera knocked mid-game, exposure and focus jumps | yes | 20/20 | 0 | 1 |
 | Final test 1: nearly all of the above at once | no | 20/20 | 0 | 0 |
 | Final test 2: nearly all of the above at once | no | 20/20 | 0 | 0 |
 
-When the reader asks, the scorer answers with the moves really played, as a person would. One question can cover two moves, and one of these questions was a false alarm.
+When the reader asks, the scorer answers with the moves really played, as a person would. One of these questions was a false alarm, which only the Python version raises.
 
-**Limits of this test:** it is all simulated. An earlier version of the reader had already been scored on the four plain videos not used for tuning. The hands are simplified, fast moves have no motion blur, and the reader was given the simulated pieces' heights. With those heights 15% off, the six videos rechecked still had no wrong moves, but Final test 1 dropped to 16/20 with two questions. Real sets, lighting and hands may be harder.
+**Limits of this test:** it is all simulated. An earlier version of the reader had already been scored on the four plain videos not used for tuning. The hands are simplified, fast moves have no motion blur, and the reader was given the simulated pieces' heights. In the first round, with those heights 15% off, the six videos rechecked still had no wrong moves, but Final test 1 dropped to 16/20 with two questions. Real sets, lighting and hands may be harder.
 
 ## Try it
+
+### In the browser
+
+Requires Node.js. The page plays a simulated video and reads the moves live, on your device.
+
+```sh
+git clone https://github.com/aviamin/chessee.git
+cd chessee/web
+npm install
+npm start
+```
+
+Then open http://localhost:8321.
+
+### Python reader and simulator
 
 Requires Python 3.11.
 
@@ -85,6 +102,7 @@ The GPU setup has only been tried on Windows with an AMD graphics chip.
 | Path | Contents |
 |---|---|
 | `chessee/reader.py` | Camera geometry and the move reader |
+| `web/` | The web page, with the reader rewritten in JavaScript |
 | `sim/game.py` | The scripted game: where every piece and hand is over time |
 | `sim/render.py` | The Blender scene and the camera views |
 | `sim/encode.py` | Turns rendered frames into phone-like video |
@@ -96,7 +114,8 @@ The GPU setup has only been tried on Windows with an AMD graphics chip.
 - [x] Simulator for test videos
 - [x] Read a full simulated game from every angle
 - [ ] Read real games filmed on a phone
-- [ ] Live board and a move list to paste into an analysis board
+- [x] Live board and a move list to paste into an analysis board
+- [ ] Use a phone's live camera in the web page
 - [ ] Find the board corners automatically
 
 Chessee is meant for recording, reviewing and practice, not for getting help during a game.

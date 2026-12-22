@@ -125,12 +125,20 @@ class Reader:
         ok = found.ravel() == 1
         if ok.sum() < 30:
             return picture
-        H, inliers = cv2.findHomography(spots[ok], moved[ok], cv2.RANSAC, 1.0)
-        if H is None or inliers.sum() < max(25, .4 * ok.sum()):
-            H = self.shift
-        if H is None:
+        # several estimates, keeping whichever makes the two pictures agree best
+        options = [] if self.shift is None else [self.shift]
+        for method, reach in ((cv2.RANSAC, 1.0), (cv2.RANSAC, .4), (cv2.LMEDS, 1.0)):
+            H, inliers = cv2.findHomography(spots[ok], moved[ok], method, reach)
+            if H is not None and inliers.sum() >= max(25, .4 * ok.sum()):
+                options.append(H)
+        if not options:
             return picture
-        self.shift = H
+
+        def error(H):
+            again = cv2.warpPerspective(new, H, self.size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                                        borderMode=cv2.BORDER_REPLICATE)
+            return cv2.mean(cv2.absdiff(old, again), self.zone.astype(np.uint8))[0]
+        self.shift = H = min(options, key=error)
         return cv2.warpPerspective(picture, H, self.size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
                                    borderMode=cv2.BORDER_REPLICATE)
 
@@ -260,7 +268,8 @@ class Reader:
                     return self.puzzle(info)
                 self.accept(*two[0][1:])
                 return MOVED, list(two[0][1:]), info
-        if best[0][0] < .3 or lead < self.MARGIN or touched < self.TOUCHED:
+        # a promotion swaps pieces, so even the right move explains less: allow that if nothing else is close
+        if best[0][0] < (.25 if lead > .25 else .3) or lead < self.MARGIN or touched < self.TOUCHED:
             if best[0][0] < -.5 and amount < .3 and self.quiet > self.wait + 2:
                 self.known, self.puzzled = self.steady, 0        # a piece was only nudged
                 return STILL, [], info

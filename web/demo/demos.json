@@ -1,0 +1,48 @@
+[
+ {
+  "name": "Wood board, low angle",
+  "video": "demo/wood_low.mp4",
+  "fps": 5,
+  "corners": [
+   [
+    417.1,
+    563.1
+   ],
+   [
+    971.9,
+    471.5
+   ],
+   [
+    780.2,
+    240.4
+   ],
+   [
+    388.0,
+    284.2
+   ]
+  ]
+ },
+ {
+  "name": "Green board, phone gets knocked",
+  "video": "demo/messy4.mp4",
+  "fps": 5,
+  "corners": [
+   [
+    479.9,
+    216.8
+   ],
+   [
+    322.7,
+    508.0
+   ],
+   [
+    878.4,
+    584.5
+   ],
+   [
+    880.5,
+    255.7
+   ]
+  ]
+ }
+]

@@ -1,0 +1,13 @@
+{
+  "name": "chessee-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "node scripts/vendor.js",
+    "start": "node scripts/serve.js"
+  },
+  "dependencies": {
+    "@techstark/opencv-js": "4.11.0-release.1",
+    "chess.js": "^1.4.0"
+  }
+}

@@ -1,4 +1,5 @@
 *.mp4
+!web/demo/*.mp4
 *.mov
 *.MOV
 *.avi
@@ -10,3 +11,5 @@ __pycache__/
 
 # private working notes
 CLAUDE.md
+
+.playwright-mcp/

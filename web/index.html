@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chessee</title>
+  <meta name="description" content="Turns a video of a real chess board into a list of moves.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Chessee</h1>
+    <p>Reads the moves from a video of a chess board.</p>
+  </header>
+  <main>
+    <section class="camera" aria-label="Video">
+      <video id="video" muted playsinline preload="auto"></video>
+      <p id="state" role="status" data-kind="loading">Getting ready…</p>
+      <div id="question" hidden>
+        <h2>Which move was it?</h2>
+        <div id="options"></div>
+        <div class="row">
+          <select id="other" aria-label="Choose another move"></select>
+          <button id="none" class="quiet">No move yet</button>
+        </div>
+      </div>
+      <div class="row controls">
+        <button id="play" disabled>Play</button>
+        <select id="demo" aria-label="Choose a video"></select>
+      </div>
+      <p class="note">These are computer-made videos. The moves are read live from the picture, on your device.</p>
+    </section>
+    <section class="game" aria-label="Game">
+      <div id="board"></div>
+      <div class="score">
+        <div id="sheet">
+          <table>
+            <thead><tr><th></th><th scope="col">White</th><th scope="col">Black</th></tr></thead>
+            <tbody id="moves"></tbody>
+          </table>
+          <p id="empty">Moves will appear here.</p>
+        </div>
+        <button id="copy" class="quiet" disabled>Copy moves</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
