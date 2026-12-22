@@ -12,7 +12,7 @@ Electronic boards record a game with sensors under every square. Chessee aims to
 
 1. **Find the camera.** You mark the four corners of the board. From those, Chessee works out where the camera is and where a piece on any square would appear in the picture.
 2. **Wait for a still board.** While a hand is reaching in, it only watches.
-3. **Compare with the last position.** Moving a piece changes the picture where it left and where it landed.
+3. **Compare with the last position.** The new picture is lined up with the old one, in case the phone was knocked, and brightness changes are cancelled out. Moving a piece changes the picture where it left and where it landed.
 4. **Match a legal move.** Each legal move predicts a different change. The best match wins, if it is clearly ahead.
 5. **Ask when unsure.** One wrong move would spoil every move after it, so a close call is reported instead of guessed.
 
@@ -29,30 +29,37 @@ At every moment it reports one of four states:
 
 ## The simulator
 
-Filming and labelling test games by hand is slow, so `sim/` renders them in Blender. Each video shows a 20-move game (10 by each side) with captures and castling on both sides, along with:
+Filming and labelling test games by hand is slow, so `sim/` renders them in Blender. Each video shows a 20-move game (10 by each side), along with:
 
 - a wood set and a green and white tournament set
 - six camera angles, from 68° down to 32° above the table
 - hands reaching in, shadows, glare, drifting light and a slightly shaky camera
+- six "messy" videos with new games and angles, and the problems listed in the results below
 
 The correct moves are saved with each video, so the reader can be scored automatically.
 
 ## Results so far
 
-One simulated game of 20 moves, seen from six angles. The reader was adjusted using two of the videos, then tested unchanged on the other four.
+Twelve simulated videos of 20 moves each. The reader read **235 of 240 moves by itself, got none wrong**, and asked about the rest. It was adjusted using six of the videos and then tested unchanged on the other six.
 
-| View | Used for tuning | Read by itself | Wrong | Asked |
+| Video | Used for tuning | Read by itself | Wrong | Times asked |
 |---|---|---|---|---|
 | Wood, high | yes | 20/20 | 0 | 0 |
-| Green, corner | yes | 19/20 | 0 | 1 |
 | Wood, side | no | 20/20 | 0 | 0 |
-| Wood, low | no | 20/20 | 0 | 0 |
+| Wood, low | no | 19/20 | 0 | 1 |
 | Green, high | no | 20/20 | 0 | 0 |
+| Green, corner | yes | 19/20 | 0 | 1 |
 | Green, low | no | 19/20 | 0 | 1 |
+| Messy 1: pieces close in color to the squares, slid, off-center | yes | 20/20 | 0 | 0 |
+| Messy 2: fast play, en passant, promotion, exposure and focus jumps | yes | 18/20 | 0 | 1 |
+| Messy 3: from Black's side, resting hands, nudged pieces | yes | 20/20 | 0 | 0 |
+| Messy 4: camera knocked mid-game, exposure and focus jumps | yes | 20/20 | 0 | 1 |
+| Final test 1: nearly all of the above at once | no | 20/20 | 0 | 0 |
+| Final test 2: nearly all of the above at once | no | 20/20 | 0 | 0 |
 
-When the reader asks, the scorer answers with the correct move, as a person would.
+When the reader asks, the scorer answers with the moves really played, as a person would. One question can cover two moves, and one of these questions was a false alarm.
 
-**Limits of this test:** every video shows the same sequence of moves, the hands are simplified, and the reader was given the simulated pieces' heights. Changing those heights by 20% either way still gave no wrong moves and at most one question per video. Real sets, lighting and hands will be harder.
+**Limits of this test:** it is all simulated. An earlier version of the reader had already been scored on the four plain videos not used for tuning. The hands are simplified, fast moves have no motion blur, and the reader was given the simulated pieces' heights. With those heights 15% off, the six videos rechecked still had no wrong moves, but Final test 1 dropped to 16/20 with two questions. Real sets, lighting and hands may be harder.
 
 ## Try it
 

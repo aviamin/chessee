@@ -85,3 +85,32 @@ def test_reads_two_quick_moves_seen_as_one_change():
     changed |= mask_of(reader, two)
     reader.board.pop()
     assert reader.two_moves(changed, reader.candidates(changed))[0][1:] == (one, two)
+
+
+def test_half_finished_capture_is_not_a_move():
+    reader = Reader(corners(47, 40), SIZE, 5)
+    for san in ("e4", "d5"):
+        reader.board.push_san(san)
+    take = reader.board.parse_san("exd5")
+
+    def changed(*squares):
+        flat = np.zeros(reader.size[0] * reader.size[1], np.float32)
+        for s in squares:
+            flat[reader.shape(s, chess.PAWN)] = 1
+        return flat.reshape(reader.size[::-1])
+
+    # only the captured pawn is gone; the capturing one has not moved yet
+    assert reader.least_touched(changed(chess.D5), take) < reader.TOUCHED
+    assert reader.least_touched(changed(chess.D5, chess.E4), take) == 1
+
+
+def test_a_knocked_camera_is_lined_up_again():
+    reader = Reader(corners(68, 8), SIZE, 5)
+    noise = np.random.default_rng(0).integers(0, 255, (45, 80, 3), np.uint8)
+    before = cv2.resize(noise, SIZE, interpolation=cv2.INTER_CUBIC)
+    after = cv2.warpAffine(before, np.float32([[1, .004, 9], [-.004, 1, -7]]), SIZE, borderMode=cv2.BORDER_REFLECT)
+    for _ in range(3):
+        reader.feed(before)
+    states = [reader.feed(after)[0] for _ in range(5)]
+    assert states[0] == MOVING and states[-1] == STILL
+    assert not reader.board.move_stack
