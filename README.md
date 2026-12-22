@@ -1,12 +1,12 @@
 # Chessee
 
-**Turn a video of a real chess board into a list of moves, using only a camera.**
+**Chessee sees your chess moves and writes them down, using only a camera.**
 
 ![Chessee reading a game: the video on the left, the live board and move list on the right](docs/images/web-app.jpg)
 
 Electronic boards record a game with sensors under every square. Chessee aims to do the same with a phone on a stand and the set you already own.
 
-> **Status: early prototype.** Chessee reads simulated games reliably (results below). It has had a first informal try with a phone and a real board, but its accuracy on real games has not been measured. There is no public website yet.
+> **Status: early prototype.** Chessee reads simulated games reliably (results below). It has had a first informal try on a phone, but its accuracy on real games has not been measured. There is no public website yet.
 
 ## Try it
 
